@@ -1,0 +1,1 @@
+{ "_comment": "Download the real google-services.json from Firebase Console > Project settings > Your apps (package com.amdbuysell.app and com.amdbuysell.app.debug). It is git-ignored." }

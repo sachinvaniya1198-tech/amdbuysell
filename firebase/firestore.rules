@@ -1,0 +1,59 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create: if isOwner(uid);
+      // Owner edits profile (but not rating counters); any signed-in user may only touch rating counters (review transaction).
+      allow update: if isOwner(uid) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ratingSum', 'ratingCount'])
+                    || signedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ratingSum', 'ratingCount']);
+      match /favorites/{adId} { allow read, write: if isOwner(uid); }
+      match /blocked/{other}  { allow read, write: if isOwner(uid); }
+      match /reviews/{reviewer} {
+        allow read: if signedIn();
+        allow create, update: if isOwner(reviewer) && reviewer != uid
+          && request.resource.data.reviewerId == reviewer
+          && request.resource.data.rating is int
+          && request.resource.data.rating >= 1 && request.resource.data.rating <= 5;
+      }
+    }
+
+    match /ads/{adId} {
+      allow read: if resource.data.status == 'active' || resource.data.status == 'sold' || isOwner(resource.data.ownerId);
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.title is string && request.resource.data.title.size() >= 8 && request.resource.data.title.size() <= 70
+        && request.resource.data.description is string && request.resource.data.description.size() <= 1000
+        && request.resource.data.price is int && request.resource.data.price >= 0
+        && request.resource.data.imageUrls is list && request.resource.data.imageUrls.size() >= 1 && request.resource.data.imageUrls.size() <= 8
+        && request.resource.data.status == 'active';
+      // Owner may edit; anyone signed in may only bump the view counter by 1.
+      allow update: if isOwner(resource.data.ownerId) && request.resource.data.ownerId == resource.data.ownerId
+        || signedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['views'])
+           && request.resource.data.views == resource.data.views + 1;
+      allow delete: if isOwner(resource.data.ownerId);
+    }
+
+    match /chats/{chatId} {
+      allow read: if signedIn() && request.auth.uid in resource.data.participants;
+      allow create: if signedIn() && request.auth.uid in request.resource.data.participants
+        && request.resource.data.buyerId == request.auth.uid;
+      allow update: if signedIn() && request.auth.uid in resource.data.participants
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastMessage', 'lastMessageAt']);
+      match /messages/{msgId} {
+        allow read: if signedIn() && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
+        allow create: if signedIn() && request.resource.data.senderId == request.auth.uid
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
+          && request.resource.data.text.size() <= 2000;
+      }
+    }
+
+    match /reports/{id} {
+      allow create: if signedIn() && request.resource.data.reporterId == request.auth.uid;
+      allow read, update, delete: if false; // moderators use the Firebase console
+    }
+  }
+}

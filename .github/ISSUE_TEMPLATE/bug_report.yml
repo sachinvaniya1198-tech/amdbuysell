@@ -1,0 +1,15 @@
+name: Bug report
+description: Something is broken
+labels: [bug]
+body:
+  - type: textarea
+    attributes: { label: Steps to reproduce, placeholder: "1. Open app\n2. ..." }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Expected vs actual behaviour }
+    validations: { required: true }
+  - type: input
+    attributes: { label: Device / Android version / app version }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Logs or screenshots }

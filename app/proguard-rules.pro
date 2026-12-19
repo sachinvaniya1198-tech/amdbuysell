@@ -1,0 +1,3 @@
+-keepattributes Signature, *Annotation*
+-keep class com.amdbuysell.app.domain.model.** { *; }
+-dontwarn okhttp3.**
